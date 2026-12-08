@@ -1,0 +1,175 @@
+using System;
+using System.Collections.Generic;
+
+namespace EverNupdate
+{
+    sealed class UpdateInfo
+    {
+        public string Key;      // update id + revision; identifies this exact update
+        public string Title;
+        public bool IsDriver;
+        public long SizeBytes;
+    }
+
+    sealed class InstallOutcome
+    {
+        public int Total, Succeeded, Failed;
+        public bool RebootRequired;
+        public readonly List<string> Errors = new List<string>();
+    }
+
+    /// <summary>
+    /// Talks to the Windows Update Agent COM API (the same one Windows itself uses) to list,
+    /// download and install updates. COM objects are used on the thread that created them.
+    /// </summary>
+    static class Updates
+    {
+        // Microsoft Defender definition updates: frequent, never need a restart, and not worth a prompt.
+        const string DefinitionUpdatesCategory = "e0789628-ce08-4437-be74-2495b842f43b";
+        const int DriverType = 2;
+
+        static dynamic Create(string progId)
+        {
+            return Activator.CreateInstance(Type.GetTypeFromProgID(progId, throwOnError: true));
+        }
+
+        static dynamic NewSession()
+        {
+            dynamic session = Create("Microsoft.Update.Session");
+            session.ClientApplicationID = App.Name;
+            return session;
+        }
+
+        /// <summary>Updates this app should tell the user about.</summary>
+        static bool Wanted(dynamic update)
+        {
+            dynamic categories = update.Categories;
+            for (int i = 0; i < (int)categories.Count; i++)
+            {
+                string id = (string)categories.Item(i).CategoryID;
+                if (string.Equals(id, DefinitionUpdatesCategory, StringComparison.OrdinalIgnoreCase)) return false;
+            }
+            // Optional updates (the ones under "Optional updates" in Settings, which Windows never
+            // installs on its own) are skipped unless enabled.
+            bool optional = (bool)update.BrowseOnly || !(bool)update.AutoSelectOnWebSites;
+            if (optional && App.ConfigInt("IncludeOptional", 0) == 0) return false;
+            // Software updates that stop to ask questions can't be installed unattended.
+            // Drivers report this flag routinely and install silently anyway.
+            if ((int)update.Type != DriverType && (bool)update.InstallationBehavior.CanRequestUserInput) return false;
+            return true;
+        }
+
+        static List<dynamic> SearchWanted(dynamic session)
+        {
+            dynamic result = session.CreateUpdateSearcher().Search("IsInstalled=0 and IsHidden=0");
+            var wanted = new List<dynamic>();
+            dynamic updates = result.Updates;
+            for (int i = 0; i < (int)updates.Count; i++)
+            {
+                dynamic update = updates.Item(i);
+                if (Wanted(update)) wanted.Add(update);
+            }
+            return wanted;
+        }
+
+        /// <summary>Lists available updates. Works without administrator rights.</summary>
+        public static List<UpdateInfo> Search()
+        {
+            var list = new List<UpdateInfo>();
+            foreach (dynamic update in SearchWanted(NewSession()))
+            {
+                list.Add(new UpdateInfo
+                {
+                    Key = (string)update.Identity.UpdateID + "/" + (int)update.Identity.RevisionNumber,
+                    Title = (string)update.Title,
+                    IsDriver = (int)update.Type == DriverType,
+                    SizeBytes = Convert.ToInt64(update.MaxDownloadSize),
+                });
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// Downloads and installs every available update. Needs administrator rights.
+        /// If nothing installs while updates are paused, lifts the pause and tries once more.
+        /// The pause is put back before returning.
+        /// </summary>
+        public static InstallOutcome InstallAll(Action<string, int, int> report)
+        {
+            bool wasPaused = Pause.IsPaused(out _);
+            InstallOutcome outcome = Attempt(report);
+
+            if (wasPaused && outcome.Total > 0 && outcome.Succeeded == 0)
+            {
+                App.Log("Nothing installed while paused; retrying with the pause lifted");
+                Pause.Clear();
+                outcome = Attempt(report);
+            }
+            if (wasPaused || Installer.IsInstalled) Pause.Apply();
+            return outcome;
+        }
+
+        static InstallOutcome Attempt(Action<string, int, int> report)
+        {
+            var outcome = new InstallOutcome();
+            report("Checking for updates…", 0, 0);
+            dynamic session = NewSession();
+            List<dynamic> updates = SearchWanted(session);
+            outcome.Total = updates.Count;
+
+            for (int i = 0; i < updates.Count; i++)
+            {
+                dynamic update = updates[i];
+                string title = (string)update.Title;
+                try
+                {
+                    if (!(bool)update.EulaAccepted) update.AcceptEula();
+                    dynamic batch = Create("Microsoft.Update.UpdateColl");
+                    batch.Add(update);
+
+                    if (!(bool)update.IsDownloaded)
+                    {
+                        report("Downloading: " + title, i, updates.Count);
+                        dynamic downloader = session.CreateUpdateDownloader();
+                        downloader.Updates = batch;
+                        downloader.Download();
+                    }
+
+                    report("Installing: " + title, i, updates.Count);
+                    dynamic installer = session.CreateUpdateInstaller();
+                    installer.Updates = batch;
+                    dynamic result = installer.Install();
+
+                    int code = (int)result.ResultCode; // 2 = succeeded, 3 = succeeded with errors
+                    if ((bool)result.RebootRequired) outcome.RebootRequired = true;
+                    if (code == 2 || code == 3)
+                    {
+                        outcome.Succeeded++;
+                        App.Log("Installed: " + title);
+                    }
+                    else
+                    {
+                        outcome.Failed++;
+                        string error = title + " (result " + code + ", 0x" + ((int)result.HResult).ToString("X8") + ")";
+                        outcome.Errors.Add(error);
+                        App.Log("Failed: " + error);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    outcome.Failed++;
+                    outcome.Errors.Add(title + " (" + ex.Message.Trim() + ")");
+                    App.Log("Failed: " + title + ": " + ex.Message.Trim());
+                }
+            }
+
+            try
+            {
+                if ((bool)Create("Microsoft.Update.SystemInfo").RebootRequired) outcome.RebootRequired = true;
+            }
+            catch { }
+            report("Finished", updates.Count, updates.Count);
+            return outcome;
+        }
+    }
+}
