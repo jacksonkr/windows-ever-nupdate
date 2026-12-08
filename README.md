@@ -12,6 +12,13 @@ get one prompt:
 
 The prompt stays on top of every other window and can't be closed or minimized. You have to pick one.
 
+Each update in the prompt has an arrow. Opening it shows what kind of update it is (security,
+critical fix, driver or general), why you'd want to install it, Microsoft's own description, and a
+link to Microsoft's page about it.
+
+This is close to how macOS handles updates: it tells you an update is available, lets you read
+about it, and lets you decide when to install.
+
 > Not affiliated with or endorsed by Microsoft. Skipping updates means skipping security fixes.
 > Use **Update and restart** regularly.
 

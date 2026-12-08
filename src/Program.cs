@@ -59,9 +59,26 @@ namespace EverNupdate
                     case "demo":        // show the prompt with made-up updates; changes nothing
                         using (var prompt = new PromptForm(new List<UpdateInfo>
                         {
-                            new UpdateInfo { Title = "2026-12 Cumulative Update for Windows 11, version 26H2 (KB0000000)", SizeBytes = 812L * 1024 * 1024 },
-                            new UpdateInfo { Title = "2026-12 .NET Framework 4.8.1 Security Update (KB0000001)", SizeBytes = 71L * 1024 * 1024 },
-                            new UpdateInfo { Title = "Example Corp. - Display - 32.0.1.1", IsDriver = true, SizeBytes = 640L * 1024 * 1024 },
+                            new UpdateInfo
+                            {
+                                Title = "2026-12 Cumulative Update for Windows 11, version 26H2 (KB0000000)",
+                                Kind = UpdateKind.Security, Severity = "Critical", SizeBytes = 812L * 1024 * 1024,
+                                Description = "Install this update to resolve issues in Windows. For a complete listing of the issues that are included in this update, see the associated Microsoft Knowledge Base article for more information.",
+                                Url = "https://support.microsoft.com/help/0000000",
+                            },
+                            new UpdateInfo
+                            {
+                                Title = "2026-12 .NET Framework 4.8.1 Update (KB0000001)",
+                                Kind = UpdateKind.Other, SizeBytes = 71L * 1024 * 1024,
+                                Description = "Install this update to resolve issues in the .NET Framework.",
+                                Url = "https://support.microsoft.com/help/0000001",
+                            },
+                            new UpdateInfo
+                            {
+                                Title = "Example Corp. - Display - 32.0.1.1",
+                                Kind = UpdateKind.Driver, SizeBytes = 640L * 1024 * 1024,
+                                Description = "Example Corp. Display driver update released in November 2026.",
+                            },
                         }))
                         {
                             Application.Run(prompt);

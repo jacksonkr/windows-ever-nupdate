@@ -3,12 +3,60 @@ using System.Collections.Generic;
 
 namespace EverNupdate
 {
+    enum UpdateKind { Security, Critical, Driver, Other }
+
     sealed class UpdateInfo
     {
-        public string Key;      // update id + revision; identifies this exact update
+        public string Key;          // update id + revision; identifies this exact update
         public string Title;
-        public bool IsDriver;
+        public UpdateKind Kind = UpdateKind.Other;
         public long SizeBytes;
+        public string Severity;     // Microsoft's rating for security updates, e.g. "Critical"; may be empty
+        public string Description;  // Microsoft's own description of the update
+        public string Url;          // Microsoft's page about the update; may be empty
+        public bool MayNeedRestart = true;
+
+        public string KindLabel
+        {
+            get
+            {
+                switch (Kind)
+                {
+                    case UpdateKind.Security: return "Security";
+                    case UpdateKind.Critical: return "Critical fix";
+                    case UpdateKind.Driver: return "Driver";
+                    default: return "Update";
+                }
+            }
+        }
+
+        /// <summary>Plain-language reason to install this update.</summary>
+        public string Why
+        {
+            get
+            {
+                string why;
+                switch (Kind)
+                {
+                    case UpdateKind.Security:
+                        why = "Fixes security weaknesses that attackers can use to get into this PC or its data. " +
+                              "Security updates are the most important ones to install.";
+                        if (!string.IsNullOrEmpty(Severity)) why += " Microsoft rates this one " + Severity + ".";
+                        break;
+                    case UpdateKind.Critical:
+                        why = "Fixes a serious problem that affects many PCs, such as crashes or lost data.";
+                        break;
+                    case UpdateKind.Driver:
+                        why = "Newer software for a piece of hardware in this PC. It can fix glitches or improve how that " +
+                              "device works. If the device is working fine, this one is less urgent.";
+                        break;
+                    default:
+                        why = "Bug fixes and reliability improvements for Windows or one of its components.";
+                        break;
+                }
+                return why + (MayNeedRestart ? " It may need a restart to finish." : " It installs without a restart.");
+            }
+        }
     }
 
     sealed class InstallOutcome
@@ -26,7 +74,23 @@ namespace EverNupdate
     {
         // Microsoft Defender definition updates: frequent, never need a restart, and not worth a prompt.
         const string DefinitionUpdatesCategory = "e0789628-ce08-4437-be74-2495b842f43b";
+        const string SecurityUpdatesCategory = "0fa1201d-4330-4fa8-8ae9-b877473b6441";
+        const string CriticalUpdatesCategory = "e6cf1350-c01b-414d-a61f-263d14d133b4";
         const int DriverType = 2;
+
+        static UpdateKind KindOf(dynamic update)
+        {
+            if ((int)update.Type == DriverType) return UpdateKind.Driver;
+            var kind = UpdateKind.Other;
+            dynamic categories = update.Categories;
+            for (int i = 0; i < (int)categories.Count; i++)
+            {
+                string id = ((string)categories.Item(i).CategoryID).ToLowerInvariant();
+                if (id == SecurityUpdatesCategory) return UpdateKind.Security;
+                if (id == CriticalUpdatesCategory) kind = UpdateKind.Critical;
+            }
+            return kind;
+        }
 
         static dynamic Create(string progId)
         {
@@ -78,12 +142,18 @@ namespace EverNupdate
             var list = new List<UpdateInfo>();
             foreach (dynamic update in SearchWanted(NewSession()))
             {
+                string url = update.SupportUrl as string;
+                if (string.IsNullOrEmpty(url) && (int)update.MoreInfoUrls.Count > 0) url = (string)update.MoreInfoUrls.Item(0);
                 list.Add(new UpdateInfo
                 {
                     Key = (string)update.Identity.UpdateID + "/" + (int)update.Identity.RevisionNumber,
                     Title = (string)update.Title,
-                    IsDriver = (int)update.Type == DriverType,
+                    Kind = KindOf(update),
                     SizeBytes = Convert.ToInt64(update.MaxDownloadSize),
+                    Severity = update.MsrcSeverity as string,
+                    Description = update.Description as string,
+                    Url = url,
+                    MayNeedRestart = (int)update.InstallationBehavior.RebootBehavior != 0,
                 });
             }
             return list;
