@@ -24,8 +24,29 @@ namespace EverNupdate
                         Application.Run(new MainForm());
                         return 0;
 
+                    case "tray":        // scheduled task at sign-in: the notification-area icon
+                        using (var mutex = new System.Threading.Mutex(true, @"Local\WindowsEverNupdate.Tray", out bool first))
+                        {
+                            if (first) Application.Run(new TrayApp());
+                        }
+                        return 0;
+
+                    case "make-icon":   // build helper: writes the exe icon file
+                        AppIcon.WriteIco(args.Length > 1 ? args[1] : "app.ico");
+                        return 0;
+
                     case "pause":       // scheduled task, runs as SYSTEM
-                        Pause.Apply();
+                        Pause.RenewIfDue();
+                        return 0;
+
+                    case "set-schedule":    // set-schedule <days out> <push again every N days>
+                        if (args.Length < 3 || !int.TryParse(args[1], out int days) || !int.TryParse(args[2], out int every))
+                        {
+                            Info("Usage: EverNupdate.exe set-schedule <days out, 2-35> <push again every N days>");
+                            return 2;
+                        }
+                        if (!EnsureElevated(args)) return 1;
+                        Pause.SetSchedule(days, every);
                         return 0;
 
                     case "resume":
@@ -34,10 +55,13 @@ namespace EverNupdate
                         return 0;
 
                     case "check":       // scheduled task, runs in the user's session
-                        return Checker.Run(force: false);
+                        return Checker.Run(CheckMode.Background);
 
-                    case "check-now":
-                        return Checker.Run(force: true);
+                    case "check-now":   // menu: Check for Windows updates
+                        return Checker.Run(CheckMode.Manual);
+
+                    case "bypassed":    // menu: See bypassed updates
+                        return Checker.Run(CheckMode.Bypassed);
 
                     case "update":      // install everything now, then offer the restart
                         if (!EnsureElevated(args)) return 1;
@@ -57,6 +81,7 @@ namespace EverNupdate
                         return 0;
 
                     case "demo":        // show the prompt with made-up updates; changes nothing
+                        bool demoReview = args.Length > 1 && args[1] == "review";
                         using (var prompt = new PromptForm(new List<UpdateInfo>
                         {
                             new UpdateInfo
@@ -79,15 +104,15 @@ namespace EverNupdate
                                 Kind = UpdateKind.Driver, SizeBytes = 640L * 1024 * 1024,
                                 Description = "Example Corp. Display driver update released in November 2026.",
                             },
-                        }))
+                        }, demoReview, demoReview ? "You chose Ignore for these on December 9." : null))
                         {
                             Application.Run(prompt);
-                            Info(prompt.UpdateChosen ? "You chose: Update and restart (demo, nothing was done)." : "You chose: Ignore.");
+                            if (!demoReview) Info(prompt.UpdateChosen ? "You chose: Update and restart (demo, nothing was done)." : "You chose: Ignore.");
                         }
                         return 0;
 
                     default:
-                        Info("Usage: EverNupdate.exe [install | uninstall | check-now | update | pause | resume | demo]");
+                        Info("Usage: EverNupdate.exe [install | uninstall | tray | bypassed | check-now | update | set-schedule | pause | resume | demo]");
                         return 2;
                 }
             }

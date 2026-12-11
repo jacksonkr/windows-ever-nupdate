@@ -20,23 +20,31 @@ namespace EverNupdate
 
         public bool UpdateChosen { get; private set; }
         bool decided;
+        readonly bool review;
         readonly Timer keepOnTop = new Timer { Interval = 500 };
         readonly Panel listPanel;
         readonly TableLayoutPanel rows;
 
-        public PromptForm(IList<UpdateInfo> updates)
+        /// <param name="review">
+        /// True for the "See bypassed updates" window: an ordinary window that can be closed,
+        /// instead of the must-answer prompt.
+        /// </param>
+        /// <param name="note">Optional line under the heading.</param>
+        public PromptForm(IList<UpdateInfo> updates, bool review = false, string note = null)
         {
+            this.review = review;
             Text = App.Name;
+            Icon = AppIcon.Large;
             Font = SystemFonts.MessageBoxFont;
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
             FormBorderStyle = FormBorderStyle.FixedDialog;
-            ControlBox = false;
+            ControlBox = review;
             MaximizeBox = false;
             MinimizeBox = false;
             ShowInTaskbar = true;
             StartPosition = FormStartPosition.CenterScreen;
-            TopMost = true;
+            TopMost = !review;
             AutoSize = true;
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
             Padding = new Padding(18);
@@ -51,14 +59,16 @@ namespace EverNupdate
 
             layout.Controls.Add(new Label
             {
-                Text = updates.Count == 1 ? "A Windows update is ready to install" : updates.Count + " Windows updates are ready to install",
+                Text = review
+                    ? (updates.Count == 1 ? "1 Windows update has been bypassed" : updates.Count + " Windows updates have been bypassed")
+                    : (updates.Count == 1 ? "A Windows update is ready to install" : updates.Count + " Windows updates are ready to install"),
                 Font = new Font(Font.FontFamily, Font.Size + 4F, FontStyle.Bold),
                 AutoSize = true,
                 Margin = new Padding(0, 0, 0, 4),
             });
             layout.Controls.Add(new Label
             {
-                Text = "Select an update to see why you'd want it.",
+                Text = (note != null ? note + " " : "") + "Select an update to see why you'd want it.",
                 ForeColor = SystemColors.GrayText,
                 AutoSize = true,
                 Margin = new Padding(0, 0, 0, 10),
@@ -87,8 +97,11 @@ namespace EverNupdate
 
             layout.Controls.Add(new Label
             {
-                Text = "Windows will not install these or restart on its own. Updating installs them now and then " +
-                       "restarts this PC, so save your work first. Ignoring leaves this PC as it is.",
+                Text = review
+                    ? "These are waiting because Windows Update is paused. Installing them restarts this PC when " +
+                      "they are done, so save your work first."
+                    : "Windows will not install these or restart on its own. Updating installs them now and then " +
+                      "restarts this PC, so save your work first. Ignoring leaves this PC as it is.",
                 AutoSize = true,
                 MaximumSize = new Size(ListWidth, 0),
                 Margin = new Padding(0, 0, 0, 14),
@@ -102,8 +115,8 @@ namespace EverNupdate
                 Dock = DockStyle.Fill,
                 Margin = new Padding(0),
             };
-            var ignoreButton = new Button { Text = "Ignore", AutoSize = true, MinimumSize = new Size(110, 32), Margin = new Padding(8, 0, 0, 0) };
-            var updateButton = new Button { Text = "Update and restart", AutoSize = true, MinimumSize = new Size(160, 32), Margin = new Padding(8, 0, 0, 0) };
+            var ignoreButton = new Button { Text = review ? "Close" : "Ignore", AutoSize = true, MinimumSize = new Size(110, 32), Margin = new Padding(8, 0, 0, 0) };
+            var updateButton = new Button { Text = review ? "Install all and restart" : "Update and restart", AutoSize = true, MinimumSize = new Size(160, 32), Margin = new Padding(8, 0, 0, 0) };
             ignoreButton.Click += (s, e) => Decide(false);
             updateButton.Click += (s, e) => Decide(true);
             buttons.Controls.Add(ignoreButton);
@@ -244,6 +257,7 @@ namespace EverNupdate
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
+            if (review) return;
             Native.KeepOnTop(Handle);
             keepOnTop.Start();
         }
@@ -251,7 +265,7 @@ namespace EverNupdate
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             // Alt+F4 and "Close window" don't count as an answer. Let Windows itself shut down, though.
-            if (!decided && e.CloseReason == CloseReason.UserClosing) e.Cancel = true;
+            if (!review && !decided && e.CloseReason == CloseReason.UserClosing) e.Cancel = true;
             else keepOnTop.Stop();
             base.OnFormClosing(e);
         }

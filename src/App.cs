@@ -33,9 +33,20 @@ namespace EverNupdate
         public static RegistryKey Hklm =>
             RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
 
-        /// <summary>Machine-wide setting from HKLM\SOFTWARE\WindowsEverNupdate, or the default.</summary>
+        /// <summary>
+        /// A setting: the signed-in user's own value (HKCU) if there is one, otherwise the
+        /// machine-wide value (HKLM), otherwise the default.
+        /// </summary>
         public static int ConfigInt(string name, int fallback)
         {
+            try
+            {
+                using (var key = Registry.CurrentUser.OpenSubKey(RegPath))
+                {
+                    if (key?.GetValue(name) is int own) return own;
+                }
+            }
+            catch { }
             try
             {
                 using (var hklm = Hklm)
@@ -47,6 +58,27 @@ namespace EverNupdate
             }
             catch { }
             return fallback;
+        }
+
+        /// <summary>A machine-wide setting (HKLM only), or the default. Used by the SYSTEM task.</summary>
+        public static int MachineInt(string name, int fallback)
+        {
+            try
+            {
+                using (var hklm = Hklm)
+                using (var key = hklm.OpenSubKey(RegPath))
+                {
+                    if (key?.GetValue(name) is int value) return value;
+                }
+            }
+            catch { }
+            return fallback;
+        }
+
+        /// <summary>Saves a setting for the signed-in user. Needs no administrator rights.</summary>
+        public static void SetConfig(string name, int value)
+        {
+            using (var key = Registry.CurrentUser.CreateSubKey(RegPath)) key.SetValue(name, value);
         }
 
         public static void Log(string message)
@@ -117,6 +149,9 @@ namespace EverNupdate
 
         [DllImport("user32.dll", SetLastError = true)]
         public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
+
+        [DllImport("user32.dll")]
+        public static extern bool DestroyIcon(IntPtr handle);
 
         /// <summary>Re-asserts the window above everything else without stealing keyboard focus.</summary>
         public static void KeepOnTop(IntPtr handle)

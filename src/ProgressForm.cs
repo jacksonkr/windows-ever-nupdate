@@ -23,6 +23,7 @@ namespace EverNupdate
         public ProgressForm()
         {
             Text = App.Name;
+            Icon = AppIcon.Large;
             Font = SystemFonts.MessageBoxFont;
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
