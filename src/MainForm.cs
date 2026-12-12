@@ -64,7 +64,7 @@ namespace EverNupdate
             howOften.Controls.Add(customDays);
             howOften.Controls.Add(Text_("days"));
             schedule.Controls.Add(howFar);
-            schedule.Controls.Add(new Label { Text = "Push it out again:", AutoSize = true, Margin = new Padding(0, 0, 0, 6) });
+            schedule.Controls.Add(new Label { Text = "Repeat schedule push automatically:", AutoSize = true, Margin = new Padding(0, 0, 0, 6) });
             schedule.Controls.Add(howOften);
             schedule.Controls.Add(new Label
             {
