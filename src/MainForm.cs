@@ -28,6 +28,8 @@ namespace EverNupdate
 
         readonly Button install = new Button { AutoSize = true, MinimumSize = new Size(110, 32), Margin = new Padding(0, 0, 8, 0) };
         readonly Button uninstall = new Button { Text = "Uninstall", AutoSize = true, MinimumSize = new Size(110, 32), Margin = new Padding(0, 0, 8, 0) };
+        readonly ToolTip tips = new ToolTip { AutoPopDelay = 20000, InitialDelay = 400, ReshowDelay = 200 };
+        readonly Label installHelp = new Label { ForeColor = SystemColors.GrayText, AutoSize = true, MaximumSize = new Size(520, 0), Margin = new Padding(0, 8, 0, 0) };
         bool loading = true;
         bool scheduleEdited;
 
@@ -73,6 +75,18 @@ namespace EverNupdate
                 Margin = new Padding(0, 0, 0, 8),
             });
             schedule.Controls.Add(applySchedule);
+            schedule.Controls.Add(new Label
+            {
+                Text = "Saves the choices above and pushes the update date out right away. Asks for administrator approval.",
+                ForeColor = SystemColors.GrayText,
+                AutoSize = true,
+                MaximumSize = new Size(480, 0),
+                Margin = new Padding(0, 6, 0, 0),
+            });
+            tips.SetToolTip(applySchedule,
+                "Saves how far out and how often the update date is pushed, for everyone on this PC,\n" +
+                "and pushes the date out immediately using the new settings.\n" +
+                "Nothing changes until you click this. Needs administrator approval.");
             layout.Controls.Add(Wrap("Pause schedule", schedule));
 
             // --- Prompt ---
@@ -89,7 +103,13 @@ namespace EverNupdate
             buttons.Controls.Add(install);
             buttons.Controls.Add(uninstall);
             layout.Controls.Add(buttons);
+            layout.Controls.Add(installHelp);
             Controls.Add(layout);
+            tips.SetToolTip(uninstall,
+                "Removes " + App.Name + " from this PC: its scheduled tasks, the notification-area icon,\n" +
+                "the Start menu entry and its program files.\n" +
+                "It also ends the pause, so Windows Update goes back to installing updates\n" +
+                "and restarting on its own. Needs administrator approval.");
 
             EventHandler edited = (s, e) => { if (!loading) scheduleEdited = true; };
             pauseDays.ValueChanged += edited;
@@ -203,6 +223,18 @@ namespace EverNupdate
             includeOptional.Checked = App.ConfigInt("IncludeOptional", 0) != 0;
             install.Text = installed ? "Reinstall" : "Install";
             uninstall.Enabled = installed;
+            tips.SetToolTip(install, installed
+                ? "Sets " + App.Name + " up again from this copy of the program: replaces the installed files,\n" +
+                  "re-creates the scheduled tasks, the Start menu entry and the notification-area icon,\n" +
+                  "and pushes the update date out again. Your settings are kept.\n" +
+                  "Use it to repair the app or after downloading a newer version. Needs administrator approval."
+                : "Copies " + App.Name + " to Program Files, pauses Windows Update, and adds the scheduled tasks\n" +
+                  "that keep it paused and check for updates, plus a notification-area icon and Start menu entry.\n" +
+                  "Needs administrator approval.");
+            installHelp.Text = installed
+                ? "Reinstall repairs or upgrades the app and keeps your settings. " +
+                  "Uninstall removes it and lets Windows Update install and restart on its own again."
+                : "Install pauses Windows Update and keeps it paused on the schedule above.";
             loading = false;
         }
     }
