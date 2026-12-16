@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Microsoft.Win32;
 
 namespace EverNupdate
 {
@@ -156,6 +157,7 @@ namespace EverNupdate
                     MayNeedRestart = (int)update.InstallationBehavior.RebootBehavior != 0,
                 });
             }
+            SaveCount(list.Count);
             return list;
         }
 
@@ -176,7 +178,38 @@ namespace EverNupdate
                 outcome = Attempt(report);
             }
             if (wasPaused || Installer.IsInstalled) Pause.Apply();
+            SaveCount(outcome.Total - outcome.Succeeded);
             return outcome;
+        }
+
+        /// <summary>
+        /// Remembers how many updates the last search found, for the notification-area icon's tooltip.
+        /// Saved for the signed-in user; the icon reads it back with <see cref="LastCount"/>.
+        /// </summary>
+        static void SaveCount(int count)
+        {
+            try
+            {
+                using (var key = Registry.CurrentUser.CreateSubKey(App.RegPath)) key.SetValue("UpdateCount", count, RegistryValueKind.DWord);
+            }
+            catch (Exception ex)
+            {
+                App.Log("Could not save the update count: " + ex.Message);
+            }
+        }
+
+        /// <summary>How many updates the last search found, or -1 if no search has finished yet.</summary>
+        public static int LastCount()
+        {
+            try
+            {
+                using (var key = Registry.CurrentUser.OpenSubKey(App.RegPath))
+                    return key?.GetValue("UpdateCount") is int count ? count : -1;
+            }
+            catch
+            {
+                return -1;
+            }
         }
 
         static InstallOutcome Attempt(Action<string, int, int> report)

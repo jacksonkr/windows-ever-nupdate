@@ -44,7 +44,9 @@ It needs no runtime download: it targets .NET Framework 4.8, which is part of Wi
 ## The notification-area icon
 
 The app puts an icon next to the clock. Windows may tuck it into the overflow (the `^` arrow); drag
-it onto the taskbar to keep it visible. Right-click it for:
+it onto the taskbar to keep it visible. Hovering over it shows how many updates are waiting ("No current
+updates" or "3 current updates", from the most recent check) and how long updates are paused.
+Right-click it for:
 
 - **See bypassed updates** lists the updates that are waiting because of the pause, with the same
   "why you'd want it" details as the prompt.

@@ -12,7 +12,7 @@ namespace EverNupdate
     {
         readonly NotifyIcon icon;
         readonly ToolStripMenuItem statusItem = new ToolStripMenuItem { Enabled = false };
-        readonly Timer refresh = new Timer { Interval = 5 * 60 * 1000 };
+        readonly Timer refresh = new Timer { Interval = 60 * 1000 };   // picks up a finished check within a minute
         MainForm settings;
 
         public TrayApp()
@@ -43,13 +43,19 @@ namespace EverNupdate
 
         void RefreshStatus()
         {
-            string status = Pause.IsPaused(out DateTime expiry)
-                ? "Updates paused until " + expiry.ToLocalTime().ToString("MMM d")
-                : "Updates are NOT paused";
-            statusItem.Text = status;
-            string tip = App.Name + "\n" + status;
+            bool paused = Pause.IsPaused(out DateTime expiry);
+            string until = paused ? expiry.ToLocalTime().ToString("MMM d") : null;
+            statusItem.Text = paused ? "Updates paused until " + until : "Updates are NOT paused";
+            // Kept short: the whole tooltip must fit in 63 characters.
+            string tip = App.Name + "\n" + CountText(Updates.LastCount()) + "\n" + (paused ? "Paused until " + until : "Updates are NOT paused");
             icon.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip;   // Windows limits the tooltip length
         }
+
+        static string CountText(int count) =>
+            count < 0 ? "Not checked yet"
+            : count == 0 ? "No current updates"
+            : count == 1 ? "1 current update"
+            : count + " current updates";
 
         void ShowSettings()
         {
